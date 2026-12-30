@@ -1,0 +1,36 @@
+// Copyright (c) 2026 NovaTerra Ventures LLC
+// SPDX-License-Identifier: MIT
+
+namespace blood_net
+
+/// A tiny HTTP server: GET / answers "ok" and GET /hello/{name} greets.
+layer Hello: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/", 0)?
+        b.add(.Get, "/hello/{name}", 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            1 => http.Response.text(200, "hello ${req.param(0) ?? "you"}\n")
+            _ => http.Response.text(200, "ok\n")
+        }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, http.RouteConflict } {
+    provide { std.sys.Host, Hello } {
+        std.sys.Stdio.eprintln("http://localhost:8099/")
+        http.serve(8099)?
+    }
+}
+
+test "both routes answer" {
+    provide { Hello, http.Call.Loopback } {
+        let root = http.Call.execute(http.ClientRequest.get("http://local.test/"))?
+        assert root.status == 200
+        let hello = http.Call.execute(http.ClientRequest.get("http://local.test/hello/ada"))?
+        assert hello.status == 200
+    }
+}
